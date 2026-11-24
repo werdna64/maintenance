@@ -115,6 +115,24 @@ Jobs that genuinely are board-level (a missing way label, an EICR
 remedial) go against the board, which is already an asset. Per-circuit
 testing belongs in the circuit register, not here.
 
+**The export carries the floor list (24 Nov 2026).** `assets.json` is now
+`{ "floors": [{level, name}], "assets": [...] }` rather than a bare array
+of assets. `sync-assets.js` accepts both shapes, so a half-deployed pair
+is safe, and prefers `data.floors` for `config.floors`.
+
+This exists because MaintDB used to infer its floors from whatever
+assets turned up, which meant **a floor nobody had catalogued yet simply
+did not exist**. The basement was invisible: 23 spaces including a
+generator room, a substation and a sprinkler room, and not one asset,
+because no basement space is in `FIT_OUT` so nothing inside is drawn as
+an item. A floor is a place, not a consequence of its contents — and you
+need to be able to log "car park light out, level -2" before anyone has
+listed a light.
+
+The tempting fix was to put a token clickable in the basement so the
+floor appeared. Don't: it lands in the Item Faults picker as a
+meaningless entry, and it only holds until the next empty floor.
+
 **Item naming rules** (model side, agreed 18 Nov 2026). MaintDB builds
 its Item Faults picker from the distinct `name` values in `assets.json`,
 so every spelling variant the model invents becomes another entry in

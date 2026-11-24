@@ -149,10 +149,17 @@ async function main(){
   admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
   const db = admin.firestore();
 
-  const items = loadJson(assetsPath, 'Assets file');
+  const raw = loadJson(assetsPath, 'Assets file');
+  // The model now exports { floors, assets }; older exports were a bare array of assets. Both are accepted so a
+  // half-deployed pair never breaks the sync.
+  const items = Array.isArray(raw) ? raw : raw && raw.assets;
+  const exportedFloors = (raw && Array.isArray(raw.floors)) ? raw.floors : null;
   if(!Array.isArray(items)){
-    console.error('Assets file must be a JSON array of asset objects.');
+    console.error('Assets file must be a JSON array of assets, or an object with an "assets" array.');
     process.exit(1);
+  }
+  if(!exportedFloors){
+    console.warn('  No floors list in the export — falling back to inferring floors from the assets, which hides any floor that has none yet.');
   }
 
   console.log(`Loading current Firestore state (one read each, not per item)...`);
@@ -239,7 +246,10 @@ async function main(){
 
   // Floors list in config, derived entirely from what was just synced —
   // nothing here is hand-typed, so it can never drift from the model.
+  // Prefer the model's own floor list: a floor exists because the building has it, not because something in it
+  // happens to have been catalogued. The basement is the case this fixes -- real plant down there, no assets yet.
   const mergedFloors = new Map(existingFloors.map(f => [f.level, f.name]));
+  for(const f of (exportedFloors || [])) mergedFloors.set(f.level, f.name);
   for(const [level, name] of seenFloors) mergedFloors.set(level, name);
   const newFloors = [...mergedFloors.entries()].map(([level, name]) => ({ level, name })).sort((a, b) => a.level - b.level);
   const floorsChanged = JSON.stringify(newFloors) !== JSON.stringify(existingFloors);
