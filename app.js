@@ -4,7 +4,7 @@
 // Beta (others using it), 1.0.0+ = Release. APP_STAGE is the human label
 // shown alongside the number — bump it (and version.json's "stage") when
 // you actually move to the next phase, not on every release.
-const APP_VERSION = '0.1.66';
+const APP_VERSION = '0.1.67';
 const APP_STAGE = 'Pre-release';
 
 const STATUSES = ["Open","In Progress","Awaiting Parts","Done"];
@@ -606,11 +606,18 @@ async function populateAssetSelect(selectId, roomId, preferredKey){
     if(ASSET_ISSUE_PRESET[selectId]) populateIssuePresetSelect(ASSET_ISSUE_PRESET[selectId], '');
     return;
   }
+  // Room names aren't always floor-unique (Linen room riser, 1st-9th) — scope
+  // to whichever floor this room select's own paired floor select has chosen,
+  // so picking "4th floor, Linen room riser" never offers the 9th floor's
+  // items too. roomId/areaId follow the same _room/_area naming pattern
+  // everywhere this is called (f_/nj_/r_).
+  const areaEl = el(roomId.replace(/_room$/, '_area'));
+  const floorLevel = areaEl && areaEl.value ? floorLevelFor(areaEl.value) : null;
   const want = preferredKey !== undefined ? preferredKey : el(selectId).value;
   el(selectId).innerHTML = `<option value="">Loading…</option>`;
   let items;
   try{
-    items = await DB.getAssetsForRoom(room);
+    items = await DB.getAssetsForRoom(room, floorLevel);
   }catch(e){
     items = [];
   }

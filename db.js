@@ -226,12 +226,18 @@ const DB = {
     const doc = await firestore.collection('assets').doc(assetKey).get();
     return doc.exists ? doc.data() : null;
   },
-  async getAssetsForRoom(room) {
+  async getAssetsForRoom(room, floorLevel) {
     // A single equality filter needs no composite index; filtering out
-    // inactive ones is cheap client-side since one room is at most a
-    // few dozen documents, never worth a second index for.
+    // inactive ones (and, when given, every floor but the one actually
+    // selected) is cheap client-side since one room is at most a few
+    // dozen documents, never worth a second index for. The floor filter
+    // matters for the handful of room/space names that legitimately
+    // repeat across floors (Duke Lane/Eyre Lane elevation, Linen room
+    // riser) — without it, picking "4th floor, Linen room riser" would
+    // offer every floor's riser items in one list with no way to tell
+    // them apart by name alone.
     const snap = await firestore.collection('assets').where('room', '==', room).get();
-    return snap.docs.map(d => d.data()).filter(a => a.active !== false);
+    return snap.docs.map(d => d.data()).filter(a => a.active !== false && (floorLevel == null || a.floorLevel === floorLevel));
   },
 
   // ---- walk history (realtime) ----
