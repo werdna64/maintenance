@@ -104,13 +104,14 @@ function sameAsset(existing, incoming){
 }
 
 async function commitInChunks(db, ops){
-  // ops: array of {type:'set'|'update'|'merge', ref, data}
+  // ops: array of {type:'set'|'update'|'merge'|'delete', ref, data}
   let committed = 0;
   for(let i = 0; i < ops.length; i += 500){
     const batch = db.batch();
     for(const op of ops.slice(i, i + 500)){
       if(op.type === 'set') batch.set(op.ref, op.data);
       else if(op.type === 'merge') batch.set(op.ref, op.data, { merge: true });
+      else if(op.type === 'delete') batch.delete(op.ref);
       else batch.update(op.ref, op.data);
     }
     await batch.commit();
@@ -184,6 +185,7 @@ async function main(){
   console.log(`  ${existingAssetsByKey.size} existing assets, ${roomsByNumber.size} existing rooms`);
 
   const seenKeys = new Set();
+  const seenRoomKeys = new Set(); // roomKey(number, floorLevel) — see the stale-room cleanup below
   const seenFloors = new Map(); // level -> name
   const seenItemTypes = new Set(); // item name, for config.itemTypes (so the Settings "Item faults" picker always matches a real type, never a hand-typed guess)
   const ops = [];
@@ -202,6 +204,7 @@ async function main(){
     seenItemTypes.add(name);
 
     const rKey = roomKey(room, floorLevel);
+    seenRoomKeys.add(rKey);
     const existingRoom = roomsByNumber.get(rKey);
     if(!existingRoom){
       const newRoom = { id: uid('r'), number: room, floorLevel, floorName };
@@ -242,6 +245,20 @@ async function main(){
       data.active = false;
       deactivated++;
     }
+  }
+
+  // Stale rooms: unlike assets, a job never references a room by its Firestore
+  // doc id — it stores room/floorName as plain strings at save time — so there's
+  // no link to preserve by deactivating instead of deleting. A room this run's
+  // file doesn't mention under its (number, floorLevel) key is simply gone from
+  // the model's own export (a rename, like "Linen room riser" -> "{Floor} linen
+  // room riser", looks exactly like this: the old key never reappears), so it's
+  // deleted outright rather than left to clutter every Room picker forever.
+  let roomsDeleted = 0;
+  for(const [rKey, data] of roomsByNumber){
+    if(seenRoomKeys.has(rKey)) continue;
+    ops.push({ type: 'delete', ref: db.collection('rooms').doc(data.id) });
+    roomsDeleted++;
   }
 
   // Floors list in config, derived entirely from what was just synced —
@@ -285,7 +302,7 @@ async function main(){
 
   console.log('');
   console.log(`Assets:  ${created} created, ${updated} updated, ${unchanged} unchanged, ${skipped} skipped (missing fields)`);
-  console.log(`Rooms:   ${roomsCreated} created, ${roomsUpdated} updated`);
+  console.log(`Rooms:   ${roomsCreated} created, ${roomsUpdated} updated, ${roomsDeleted} deleted (no longer in the model's own export)`);
   console.log(`Floors:  ${floorsChanged ? 'updated (' + newFloors.length + ' total)' : 'unchanged (' + newFloors.length + ' total)'}`);
   console.log(`Item types: ${itemTypesChanged ? 'updated (' + newItemTypes.length + ' total)' : 'unchanged (' + newItemTypes.length + ' total)'}`);
   if(staleKeys.length){
