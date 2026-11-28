@@ -1,6 +1,6 @@
 # 3D Building Model – context for MaintDB
 
-_Last updated: 18 Nov 2026_
+_Last updated: 28 Nov 2026_
 
 What the 3D building model is, where it lives, and how it connects to this app. MaintDB is a static PWA on GitHub Pages with **Firebase Auth + Firestore** (no SQL, no server of its own). The app-side integration is already built – see README → "3D model integration". This file covers the model side and what is still to do.
 
@@ -246,7 +246,7 @@ discarding something you expected to keep.
 - **Model side — done:** `assetKey` on every tappable item, `asset=<key>`/`name=<label>` both sent in the Log-a-job link, an **Export assets.json** link in the side panel, and the room-level "Open jobs" live status view (section 10). Still open: reuse one tab via a named `window.open` target and/or `postMessage` (section 7) – the MaintDB side of that is already live, the model side isn't wired up yet.
 - **MaintDB side — done:** the Area/Floor schema mismatch is resolved (section 5), the sync script is diff-based and safe to re-run, and the Asset picker closing the "assetKey gap" (sections 9/10) is built. Next real decision on this side is section 10's item-level work (per-item job lists, a floor work list) now that the gap it was blocked on is closed.
 
-## 9. Live status – the model reads Firestore directly (spec, not built)
+## 9. Live status – the model reads Firestore directly (built — see section 4's status table)
 
 No production data or users yet, so this is a good time to try real
 two-way communication rather than staying one-way. The highest-value
