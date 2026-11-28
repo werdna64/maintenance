@@ -4,7 +4,7 @@
 // Beta (others using it), 1.0.0+ = Release. APP_STAGE is the human label
 // shown alongside the number — bump it (and version.json's "stage") when
 // you actually move to the next phase, not on every release.
-const APP_VERSION = '0.1.65';
+const APP_VERSION = '0.1.66';
 const APP_STAGE = 'Pre-release';
 
 const STATUSES = ["Open","In Progress","Awaiting Parts","Done"];
@@ -162,7 +162,16 @@ function uid(prefix){
   return prefix + Date.now() + Math.random().toString(36).slice(2,7);
 }
 
-function roomFloor(roomNumber){
+// A handful of room/space names legitimately repeat across floors (the
+// Duke Lane/Eyre Lane elevation columns, the Linen room riser, 1st-9th) —
+// matching rooms by number alone always finds the SAME one of those,
+// regardless of which floor a job actually belongs to. floorNameHint is
+// whatever a job/task stored for itself at save time (see
+// handleSaveJob/handleSaveNewJob/handleSavePpmTask) and is trusted
+// directly without a lookup; only a job saved before that existed falls
+// back to the ambiguous number-only match.
+function roomFloor(roomNumber, floorNameHint){
+  if(floorNameHint) return floorNameHint;
   const r = rooms.find(r => r.number === roomNumber);
   return r ? r.floorName : 'Unassigned';
 }
@@ -790,7 +799,7 @@ function render(){
   // group by area, then room
   const byArea = {};
   filtered.forEach(j=>{
-    const area = roomFloor(j.room);
+    const area = roomFloor(j.room, j.floorName);
     if(!byArea[area]) byArea[area] = {};
     if(!byArea[area][j.room]) byArea[area][j.room] = [];
     byArea[area][j.room].push(j);
@@ -922,7 +931,7 @@ function openJobSheet(job){
     renderNotifications();
   }
   el('sheetTitle').textContent = job ? `${canEdit ? 'Edit' : 'View'} — ${job.room}` : 'New job';
-  el('f_area').value = job ? roomFloor(job.room) : '';
+  el('f_area').value = job ? roomFloor(job.room, job.floorName) : '';
   populateRoomSelect('f_room', 'f_area');
   if(job) el('f_room').value = job.room;
   populateAssetSelect('f_asset', 'f_room', (job && job.assetKey) || '');
@@ -1291,6 +1300,7 @@ async function handleSaveNewJob(){
   if(!room){ toast('Room is required'); return; }
   const job = { id: uid('j'), dateLogged: new Date().toISOString() };
   job.room = room;
+  job.floorName = el('nj_area').value || null; // disambiguates roomFloor() for a room/space name shared by more than one floor
   job.issue = el('nj_issue').value.trim();
   job.status = 'Open';
   job.source = el('nj_source').value || currentUser.department || 'Maintenance';
@@ -1350,7 +1360,12 @@ async function ensureRoomExists(number, floorName){
   if(!number) return;
   if(floorName) await ensureFloorExists(floorName);
   const floorLevel = floorName ? floorLevelFor(floorName) : null;
-  let r = rooms.find(r => r.number === number);
+  // Matched by number AND floor, not number alone — a handful of room/space names
+  // legitimately repeat across floors (Duke Lane/Eyre Lane elevation, Linen room
+  // riser), and a number-only match would find whichever floor's room happens to
+  // come first and overwrite ITS floorName with this one's, corrupting data that
+  // scripts/sync-assets.js already got right.
+  let r = rooms.find(r => r.number === number && (floorLevel == null || r.floorLevel === floorLevel));
   if(!r){
     r = { id: uid('r'), number, floorLevel, floorName: floorName || 'Unassigned' };
     await DB.putRoom(r);
@@ -1387,6 +1402,7 @@ async function handleSaveJob(){
   }
 
   job.room = room;
+  job.floorName = el('f_area').value || null; // disambiguates roomFloor() for a room/space name shared by more than one floor
   job.issue = el('f_issue').value.trim();
   job.status = status;
   job.source = el('f_source').value || currentUser.department || 'Maintenance';
@@ -1837,10 +1853,11 @@ async function walkGoNext(){
   }
 }
 
-async function createWalkJob(room, issue, note){
+async function createWalkJob(room, issue, note, floorName){
   const job = {
     id: uid('j'),
     room,
+    floorName: floorName || null,
     issue,
     status: 'Open',
     source: 'Fire & Security Walk',
@@ -1872,7 +1889,7 @@ async function createWalkJob(room, issue, note){
 // reconfirming the old one — the trade-off for room-level precision.
 // Returns true if a new job was created, false if an existing one was
 // found (and, when possible, reconfirmed).
-async function logWalkFinding(room, issue, note){
+async function logWalkFinding(room, issue, note, floorName){
   const existing = jobs.find(j => j.room === room && j.issue === issue && j.status !== 'Done');
   if(existing){
     // Both roles that can run a walk (maintenance, housekeeping) can
@@ -1893,7 +1910,7 @@ async function logWalkFinding(room, issue, note){
     }
     return false;
   }
-  await createWalkJob(room, issue, note);
+  await createWalkJob(room, issue, note, floorName);
   return true;
 }
 
@@ -1915,7 +1932,7 @@ async function finishWalk(){
       // notes are usually about different things, so each is its own job.
       const room = `${floor.area} Corridor`;
       await ensureRoomExists(room, floor.area);
-      await createWalkJob(room, 'Walk note', floor.note);
+      await createWalkJob(room, 'Walk note', floor.note, floor.area);
       newCount++;
     } else {
       for(const {issue, rooms: faultRooms} of floor.faults){
@@ -1925,10 +1942,14 @@ async function finishWalk(){
           // the room already exists, keep its own area rather than
           // stamping it with whichever floor this walk step is on;
           // only a genuinely new room (the {Floor} Corridor catch-all)
-          // should be created against the floor being walked.
+          // should be created against the floor being walked. The job
+          // gets the same resolved floor, for the same reason roomFloor()
+          // now prefers a stored floorName over a number-only room
+          // lookup — this name may exist on more than one floor.
           const knownRoom = rooms.find(r => r.number === room);
-          await ensureRoomExists(room, knownRoom ? knownRoom.floorName : floor.area);
-          const isNew = await logWalkFinding(room, issue, floor.note);
+          const resolvedFloor = knownRoom ? knownRoom.floorName : floor.area;
+          await ensureRoomExists(room, resolvedFloor);
+          const isNew = await logWalkFinding(room, issue, floor.note, resolvedFloor);
           if(isNew) newCount++; else reconfirmedCount++;
         }
       }
@@ -2164,6 +2185,7 @@ async function checkPpmDue(){
     const job = {
       id: uid('j'),
       room: task.room,
+      floorName: task.floorName || null,
       issue: task.name,
       status: 'Open',
       source: 'PPM',
@@ -2228,7 +2250,7 @@ function openPpmTaskSheet(task){
   ppmEditingId = task ? task.id : null;
   el('ppmTaskSheetTitle').textContent = task ? 'Edit PPM Task' : 'New PPM Task';
   el('p_name').value = task ? task.name : '';
-  el('p_area').value = (task && task.room) ? roomFloor(task.room) : '';
+  el('p_area').value = (task && task.room) ? roomFloor(task.room, task.floorName) : '';
   populateRoomSelect('p_room', 'p_area');
   if(task && task.room) el('p_room').value = task.room;
   el('p_recurrenceType').value = task ? task.recurrenceType : 'fixed';
@@ -2270,6 +2292,7 @@ async function handleSavePpmTask(){
 
   task.name = name;
   task.room = room;
+  task.floorName = el('p_area').value || null; // disambiguates roomFloor() for a room/space name shared by more than one floor
   task.recurrenceType = el('p_recurrenceType').value;
   task.intervalValue = intervalValue;
   task.intervalUnit = el('p_intervalUnit').value;
@@ -2330,7 +2353,7 @@ function computeSummaryReport(period){
   const openNow = jobs.filter(j => j.status !== 'Done');
 
   const byArea = {};
-  loggedInPeriod.forEach(j=>{ const a = roomFloor(j.room); byArea[a] = (byArea[a]||0) + 1; });
+  loggedInPeriod.forEach(j=>{ const a = roomFloor(j.room, j.floorName); byArea[a] = (byArea[a]||0) + 1; });
   const bySource = {};
   loggedInPeriod.forEach(j=>{ const s = j.source || 'Unknown'; bySource[s] = (bySource[s]||0) + 1; });
 
@@ -2363,7 +2386,7 @@ function computeFaultsByRoom(){
   const byRoom = {};
   jobs.forEach(j=>{
     if(!j.room) return;
-    if(!byRoom[j.room]) byRoom[j.room] = { area: roomFloor(j.room), total: 0, closedCount: 0, closedMsTotal: 0, issues: {} };
+    if(!byRoom[j.room]) byRoom[j.room] = { area: roomFloor(j.room, j.floorName), total: 0, closedCount: 0, closedMsTotal: 0, issues: {} };
     const entry = byRoom[j.room];
     entry.total++;
     if(j.status === 'Done' && j.dateClosed){
@@ -2475,7 +2498,7 @@ function renderReportsSummary(){
   el('reportStatPpmSoon').onclick = openPpmList;
 
   renderReportBarList(s.byArea, el('reportByArea'), (area)=>
-    openReportDrilldown(area, s.loggedInPeriod.filter(j=>roomFloor(j.room)===area)));
+    openReportDrilldown(area, s.loggedInPeriod.filter(j=>roomFloor(j.room, j.floorName)===area)));
   renderReportBarList(s.bySource, el('reportBySource'), (source)=>
     openReportDrilldown(source, s.loggedInPeriod.filter(j=>(j.source||'Unknown')===source)));
 }
