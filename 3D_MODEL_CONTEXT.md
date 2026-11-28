@@ -184,8 +184,52 @@ next sync.
    `DEEP_LINK_SOURCE_MAP` in `app.js` maps the deep link's `source=3d-model`
    to it directly, so a job logged from the model gets this department
    automatically rather than landing with none.
+4. **How should authentication and roles change as the model and the database cooperate more?** (raised
+   28/11, nothing decided.)
 
-## 7. One tab, not a new one per tap (new – MaintDB side done, model side to do)
+   The root of it is structural, not an auth problem: **the model has no identity because it is on a
+   different origin, and it is on a different origin because the hotel layout cannot live in this public
+   repo.** Anonymous sign-in is the workaround for having a second client that cannot share MaintDB's
+   session. Every read rule here is `allow read: if signedIn()`, and `signedIn()` is `request.auth != null`,
+   which an anonymous sign-in satisfies — so the model reads `jobs` without being anyone in particular.
+   That is tolerable while the model only reads one collection and writes nothing. It stops being tolerable
+   in any of the directions this is likely to grow:
+
+   - **More to show** — PPM dates, last service, job history for the tapped item. All reads, but each new
+     collection has to be opened to anonymous, so the gate widens one rule at a time.
+   - **Acting in the model** — logging the job in the model instead of handing it to MaintDB, or ticking off
+     a PPM while standing in the riser. Needs a real role; the honesty rules in `firestore.rules` would
+     reject anonymous, by design.
+   - **Per-person views** — "my open jobs". Needs to know who you are.
+   - **Pushing the asset sync** from the model rather than running `sync-assets.js` with a service account.
+
+   Three coherent directions, in increasing order of commitment:
+
+   1. **The model stays a read-only viewer** and hands off every write. Cheapest, and honest if the division
+      is that the model shows and MaintDB acts. Cost: `signedIn()` stays the read gate, and nothing
+      per-person is ever possible.
+   2. **The model gets its own real sign-in** — same project, same accounts, same `/users/{uid}` roles. Then
+      `signedIn()` means a real person, the existing role machinery works untouched, and writes become
+      possible. Cost: a second login to get through, on top of Cloudflare Access.
+   3. **MaintDB serves the model** — same origin, one session, shared auth, and the origin problem in
+      section 7 disappears outright. The one that makes everything else simple, but it means serving the
+      model from the repo that serves MaintDB, and **this repo is public**, so it is only possible if MaintDB
+      moves to a private host first.
+
+   **Two cheap moves that cost nothing now and stop the gate widening**, whichever direction is chosen:
+   add an `isStaff()` helper — signed in *and* holding a real profile — and use it for every new collection,
+   leaving `jobs` on `signedIn()` as a single visible, documented exception rather than the default
+   everything inherits. And settle whether the model will ever write, because that question decides the rest.
+
+   **Two constraints worth knowing before designing anything.** A Firestore read is all-or-nothing per
+   document, so the model cannot be granted "jobs, but only room and status" — if the read surface grows
+   without the model being trusted, the shape is a denormalised model-view collection (room, status, a count)
+   written by a Cloud Function and readable with weaker auth, while the real collections stay staff-only.
+   And nothing secret can be baked into the model's `index.html`, because that file is also published as a
+   Claude artifact. (The artifact copy cannot reach Firestore at all — see section 9 — so it is not a live
+   read path, but it is a copy of the file.)
+
+## 7. One tab, not a new one per tap (BOTH SIDES DONE — 28 Nov 2026)
 
 Each "Log a job" click currently opens the deep link with an unnamed
 target (e.g. `window.open(url, '_blank')` or a plain `<a target="_blank">`),
@@ -238,6 +282,22 @@ started typing a note for the previous item and then taps a different
 one; that's deliberate (the whole point is tapping through several
 items quickly), so keep that in mind if it ever feels like it's
 discarding something you expected to keep.
+
+### Both sides landed (28 Nov 2026)
+
+The model side is done: `window.open` takes the fixed target name `maintdb-logjob`, the handle is kept in
+`maintdbWin`, and once that tab exists a `postMessage` of type `maintdb:logJob` re-fills it with no reload at
+all. `jobFields()` factors out the payload so the first open and later posts build identical fields. MaintDB
+accepts the message only from the origin in Settings → Site → 3D model link, only that exact type, and holds
+a message that arrives before config and rooms have loaded.
+
+**One gap left, and it is a silent one.** `trustedModelOrigin()` returns null when that Settings field is
+blank, and the listener drops everything. So the reuse engages only when the model is served from exactly
+that origin. From any other origin the first tap still works, because it is a plain URL — but the second
+posts a message that is dropped, and `logJob()` has no fallback: `maintdbWin` is open and not closed, so it
+never reopens. The user sees a focused tab still showing the previous job and nothing in the console.
+Closing it needs an acknowledgement from MaintDB and a short timeout in `logJob()` that falls back to
+`window.open` if none arrives. Spans both repos; not done.
 
 ## 8. Next steps
 
