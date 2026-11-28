@@ -73,42 +73,27 @@ Naming components after their make and model therefore puts every distinct model
 "Item faults" picker, and leaves obsolete ones there after kit is replaced. Prefer a generic function as the
 asset name — "Launch amplifier", "8-way tap" — and keep make, model and serial in the note.
 
-**Dev backend.** The model mirrors MaintDB's `?devBackend=1` switch from
-`db.js` exactly: same query parameter, same `maintdb_devBackend`
-localStorage key, same rule that it only ever connects to hardcoded
-hosts and never to anything carried in a URL. Both are inert until the
-Cloudflare Tunnel hostnames are filled in, and **the hostnames have to
-be filled in on both sides**.
+**Dev backend — tried, then dropped (28 Nov 2026).** Both repos briefly
+had a `?devBackend=1` switch (`connectToDevBackendIfRequested()` in
+`db.js`, the matching `DEV_BACKEND`/`DEV_STATE` logic in
+`src/viewer.html`) meant to point the real, deployed app/model at a
+persistent Firestore emulator on a home-LAN box behind a Cloudflare
+Tunnel, so testers could use realistic data without touching live
+Firestore or its quota. It included a careful three-state design (off /
+unconfigured / on) specifically so a request that couldn't be honoured
+would warn loudly rather than silently fall back to live — worth
+remembering if anything like this comes up again.
 
-localStorage is per-origin, and the model (Cloudflare) and MaintDB
-(GitHub Pages) are different origins, so the sticky flag cannot be
-shared. Instead the model appends `devBackend=1` to every job link it
-builds. Turning dev mode on in the model and opening one job carries
-MaintDB across too, and it sticks there. Without that, the model would
-happily colour rooms from live jobs while the app showed test ones.
-Each shows a bar when it is on; the model's says "(model)" so they can
-be told apart on one screen.
-
-**Three states, not two (19 Nov 2026, mirrored in `db.js` the same day).**
-The original switch failed silently: asking for the dev backend and not
-getting it looked exactly like not asking for it. That is the dangerous
-direction — you add `?devBackend=1`, see no bar, assume it worked, and
-are reading and writing **live hotel data** while believing it is test
-data. Both the model and `db.js` now distinguish:
-
-| State | When | Bar |
-|---|---|---|
-| `off` | not asked for | none |
-| `unconfigured` | asked for, but `DEV_BACKEND` has no hostnames | red `#b91c1c` — "DEV BACKEND REQUESTED BUT NOT CONFIGURED — this is LIVE data" |
-| `on` | asked for and connected | amber `#b45309` — "DEV BACKEND (model) — test data, not the live hotel system" (`db.js`'s bar omits "(model)") |
-
-Only `on` calls `useEmulator` or puts `devBackend=1` into a job link, and
-a request that cannot be honoured is never written to localStorage. The
-case that mattered most — a browser that still has the flag stored from
-when it *was* configured, after the hostnames are reverted — is covered
-in `db.js` too: tested against all three states plus that exact stale-flag
-case with a mocked environment (see the MaintDB session's commit), each
-warns correctly and stays on live rather than quietly connecting nowhere.
+It was never actually deployed (the tunnel/hostnames stayed `null` on
+both sides throughout), and Andrew decided to drop the plan once the
+Firebase project moved to the Blaze billing plan — the quota pressure
+that motivated it is gone, and with only Andrew and Duncan using
+MaintDB today, "a tester's test data mixing with real records" isn't a
+live concern either. Removed from both repos: the switch itself, the
+`docker/dev-emulator/`+`cloudflared/` scaffolding and job-sample
+scripts in this repo, and the equivalent pieces on the model side.
+`npm run emulators` (the single-person, ad hoc local emulator, unrelated
+to any of this) stays — see README's "Local emulator" section.
 
 This matters more in MaintDB than in the model. The model only reads;
 `db.js` writes jobs, and a job written to live while you believed you
