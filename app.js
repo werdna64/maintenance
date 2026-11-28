@@ -4,7 +4,7 @@
 // Beta (others using it), 1.0.0+ = Release. APP_STAGE is the human label
 // shown alongside the number — bump it (and version.json's "stage") when
 // you actually move to the next phase, not on every release.
-const APP_VERSION = '0.1.64';
+const APP_VERSION = '0.1.65';
 const APP_STAGE = 'Pre-release';
 
 const STATUSES = ["Open","In Progress","Awaiting Parts","Done"];
@@ -403,7 +403,7 @@ let deepLinkApplied = false;
 
 function subscribeData(){
   unsubJobs = DB.onJobsChange(list => { jobs = list; render(); renderNotifications(); });
-  unsubRooms = DB.onRoomsChange(list => { rooms = list; roomsLoaded = true; renderAreaSelects(); renderRoomSelect(); render(); maybeApplyDeepLink(); maybeApplyPendingModelMessage(); });
+  unsubRooms = DB.onRoomsChange(list => { rooms = list; roomsLoaded = true; renderAreaSelects(); renderRoomSelect(); render(); maybeApplyDeepLink(); maybeApplyPendingModelMessage(); maybeApplyPendingLaunch(); });
   unsubWalks = DB.onWalksChange(list => { walks = list; renderWalkHistory(); });
   unsubPpmTasks = DB.onPpmTasksChange(list => { ppmTasks = list; renderPpmList(); checkPpmDue(); });
   unsubConfig = DB.onConfigChange(cfg => {
@@ -441,6 +441,7 @@ function subscribeData(){
     render();
     maybeApplyDeepLink();
     maybeApplyPendingModelMessage();
+    maybeApplyPendingLaunch();
   });
   unsubLastSeen = DB.onLastSeenChange(ts => {
     if(ts === null){
@@ -1139,6 +1140,45 @@ function maybeApplyPendingModelMessage(){
   const data = pendingModelMessage;
   pendingModelMessage = null;
   applyModelMessage(data);
+}
+
+// Third way a deep link can arrive, desktop/Edge only: once someone switches on "open
+// supported links" for this installed app (needs launch_handler in manifest.webmanifest,
+// below), a plain <a> link to MaintDB — the model's own, or anywhere else — is handed to
+// the already-running installed app window instead of opening a fresh browser tab, via
+// the Launch Handler API rather than a URL load or a postMessage. Same ?new=1&asset=...
+// fields as the URL path above, just delivered a third way; not gated by deepLinkApplied
+// since each launch here is a genuinely new request, same reasoning as pendingModelMessage.
+let pendingLaunchParams = null;
+
+function applyLaunchParams(targetURL){
+  let url;
+  try{ url = new URL(targetURL); }catch(e){ return; }
+  const params = new URLSearchParams(url.search);
+  if(params.get('new') !== '1') return;
+  applyJobRequest({
+    assetKey: params.get('asset') || '',
+    fallbackFloor: params.get('floor') || '',
+    fallbackLocation: params.get('location') || '',
+    fallbackName: params.get('name') || '',
+    sourceParam: params.get('source') || ''
+  });
+}
+
+function maybeApplyPendingLaunch(){
+  if(!pendingLaunchParams) return;
+  if(!(configLoaded && roomsLoaded)) return;
+  const targetURL = pendingLaunchParams;
+  pendingLaunchParams = null;
+  applyLaunchParams(targetURL);
+}
+
+if('launchQueue' in window){
+  window.launchQueue.setConsumer(launchParams => {
+    if(!launchParams.targetURL) return;
+    if(configLoaded && roomsLoaded) applyLaunchParams(launchParams.targetURL);
+    else pendingLaunchParams = launchParams.targetURL; // only the latest matters, same as pendingModelMessage
+  });
 }
 
 window.addEventListener('message', (event)=>{
