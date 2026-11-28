@@ -185,7 +185,12 @@ next sync.
    filter sitting in a distribution enclosure gets its own asset, because it fails on its own, gets swapped on
    its own and is worth a job of its own. A breaker on a board does not — it stays part of the board's
    schedule, which the model already carries and renders. Circuit tracing remains a separate future data model.
-3. Which department should "3D Model" jobs map to – add a **3D Model** department in Settings, or leave blank?
+3. ~~Which department should "3D Model" jobs map to?~~ — resolved 28/11.
+   **Maintenance (3d model)**, a real entry in Settings → Departments (added to
+   both the default seed list and the live project's `config.departments`).
+   `DEEP_LINK_SOURCE_MAP` in `app.js` maps the deep link's `source=3d-model`
+   to it directly, so a job logged from the model gets this department
+   automatically rather than landing with none.
 
 ## 7. One tab, not a new one per tap (new – MaintDB side done, model side to do)
 

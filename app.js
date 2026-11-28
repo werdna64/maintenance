@@ -4,7 +4,7 @@
 // Beta (others using it), 1.0.0+ = Release. APP_STAGE is the human label
 // shown alongside the number — bump it (and version.json's "stage") when
 // you actually move to the next phase, not on every release.
-const APP_VERSION = '0.1.67';
+const APP_VERSION = '0.1.68';
 const APP_STAGE = 'Pre-release';
 
 const STATUSES = ["Open","In Progress","Awaiting Parts","Done"];
@@ -428,7 +428,7 @@ function subscribeData(){
     // only seed from that role.
     let needsSeed = false;
     if(!config.departments){
-      config.departments = ['Housekeeping','Reception','Night Team','Duty Manager','Maintenance','Fire & Security Walk'];
+      config.departments = ['Housekeeping','Reception','Night Team','Duty Manager','Maintenance','Maintenance (3d model)','Fire & Security Walk'];
       needsSeed = true;
     }
     if(!config.walkFaults){
@@ -1041,7 +1041,7 @@ async function handleCancelJobWizard(){
 // An unrecognised or not-yet-synced key still opens a prefilled job
 // rather than failing outright, flagged so it's easy to find and match
 // up later — the link must never be a dead end.
-const DEEP_LINK_SOURCE_MAP = { '3d-model': '3D Model' };
+const DEEP_LINK_SOURCE_MAP = { '3d-model': 'Maintenance (3d model)' };
 
 // Shared by the URL deep link (maybeApplyDeepLink, below) and the
 // postMessage path (applyModelMessage, further down) — same fields,
