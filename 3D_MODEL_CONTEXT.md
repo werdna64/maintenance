@@ -63,6 +63,16 @@ https://werdna64.github.io/maintenance/?new=1
 { "assetKey": "SHF.5.R505.BEDSIDE-LAMP-L", "floorLevel": 5, "floorName": "5th Floor", "room": "505", "kind": "room", "zone": null, "name": "Bedside lamp (left)", "type": "lamp", "parentKey": null }
 ```
 
+**`parentKey` and `type: "component"` are now in use** (28/11). A child asset's key is its parent's key plus
+its own short code, it carries no geometry of its own, and it is shown on the parent rather than separately in
+the model. `sync-assets.js` already stores `parentKey`, and `assetKey` is the Firestore document id, so parents
+and children can arrive in any order.
+
+One thing to watch: `sync-assets.js` builds `config.itemTypes` from each asset's **`name`**, not its `type`.
+Naming components after their make and model therefore puts every distinct model number into the Settings
+"Item faults" picker, and leaves obsolete ones there after kit is replaced. Prefer a generic function as the
+asset name — "Launch amplifier", "8-way tap" — and keep make, model and serial in the note.
+
 **Dev backend.** The model mirrors MaintDB's `?devBackend=1` switch from
 `db.js` exactly: same query parameter, same `maintdb_devBackend`
 localStorage key, same rule that it only ever connects to hardcoded
@@ -170,7 +180,11 @@ next sync.
 ## 6. Open questions
 
 1. ~~Area/Room naming matching exactly~~ — resolved; see `floorLevel`/`floorName` above. This is no longer a thing to check before syncing.
-2. Should breakers become assets (so a job can be logged against "DB-HF way 10 L2")? If so, `parentKey` = the board's key. Circuit tracing beyond that is a separate future data model.
+2. ~~Should breakers become assets?~~ — resolved 28/11. **No for breakers, yes for kit inside an enclosure.**
+   The line is whether the thing is separately serviceable and replaceable: an amplifier, tap, splitter or
+   filter sitting in a distribution enclosure gets its own asset, because it fails on its own, gets swapped on
+   its own and is worth a job of its own. A breaker on a board does not — it stays part of the board's
+   schedule, which the model already carries and renders. Circuit tracing remains a separate future data model.
 3. Which department should "3D Model" jobs map to – add a **3D Model** department in Settings, or leave blank?
 
 ## 7. One tab, not a new one per tap (new – MaintDB side done, model side to do)
