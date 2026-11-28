@@ -4,7 +4,7 @@
 // Beta (others using it), 1.0.0+ = Release. APP_STAGE is the human label
 // shown alongside the number — bump it (and version.json's "stage") when
 // you actually move to the next phase, not on every release.
-const APP_VERSION = '0.1.69';
+const APP_VERSION = '0.1.70';
 const APP_STAGE = 'Pre-release';
 
 const STATUSES = ["Open","In Progress","Awaiting Parts","Done"];
@@ -191,6 +191,23 @@ function normalizeNotes(job){
     }];
   }
   return [];
+}
+
+// Which model build the current asset list was synced from — sync-assets.js records it in config.modelBuild
+// from the stamp the model puts in its export. Without this, a changed asset key has only a file date behind
+// it; with it, there is a version to point at.
+function renderModelBuild(){
+  const b = config.modelBuild, p = el('s_modelBuild');
+  if(!p) return;
+  if(!b || !b.version){ p.style.display = 'none'; return; }
+  const when = b.syncedAt ? new Date(b.syncedAt).toLocaleDateString('en-GB',
+    { day:'numeric', month:'short', year:'numeric' }) : '';
+  p.textContent = `Assets last synced from model v${b.version}`
+    + (b.stage ? ` (${b.stage})` : '')
+    + (b.commit ? ` · ${b.commit}` : '')
+    + (b.built ? ` · built ${b.built}` : '')
+    + (when ? ` · synced ${when}` : '');
+  p.style.display = '';
 }
 
 // ---------------- version check ----------------
@@ -2638,7 +2655,7 @@ function closeReports(){
 const SETTINGS_TILES = [
   { id: 'settingsSiteBackdrop', label: 'Site',
     icon: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41L13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>`,
-    onOpen: ()=>{ el('s_siteName').value = config.siteName || ''; el('s_siteCode').value = config.siteCode || ''; el('s_modelUrl').value = config.modelUrl || ''; } },
+    onOpen: ()=>{ el('s_siteName').value = config.siteName || ''; el('s_siteCode').value = config.siteCode || ''; el('s_modelUrl').value = config.modelUrl || ''; renderModelBuild(); } },
   { id: 'settingsAreasBackdrop', label: 'Floors',
     icon: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>`,
     onOpen: renderAreaTags },

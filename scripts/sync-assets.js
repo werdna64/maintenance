@@ -155,6 +155,10 @@ async function main(){
   // half-deployed pair never breaks the sync.
   const items = Array.isArray(raw) ? raw : raw && raw.assets;
   const exportedFloors = (raw && Array.isArray(raw.floors)) ? raw.floors : null;
+  // Which model build produced this set. The model stamps it from its VERSION file plus the short commit;
+  // recording it against the sync is what lets "why did these keys change, and when" be answered later, since
+  // a file date cannot answer it. Absent from older exports, which is fine -- it just goes unrecorded.
+  const exportedModel = (raw && raw.model && typeof raw.model === 'object') ? raw.model : null;
   if(!Array.isArray(items)){
     console.error('Assets file must be a JSON array of assets, or an object with an "assets" array.');
     process.exit(1);
@@ -163,6 +167,7 @@ async function main(){
     console.warn('  No floors list in the export — falling back to inferring floors from the assets, which hides any floor that has none yet.');
   }
 
+  if(exportedModel) console.log(`  export is from model v${exportedModel.version} ${exportedModel.stage} (${exportedModel.commit}), built ${exportedModel.built}`);
   console.log(`Loading current Firestore state (one read each, not per item)...`);
   const [assetsSnap, roomsSnap, configSnap] = await Promise.all([
     db.collection('assets').get(),
@@ -287,6 +292,15 @@ async function main(){
   const configUpdate = {};
   if(floorsChanged) configUpdate.floors = newFloors;
   if(itemTypesChanged) configUpdate.itemTypes = newItemTypes;
+  if(exportedModel){
+    configUpdate.modelBuild = {
+      version: String(exportedModel.version || ''),
+      stage: String(exportedModel.stage || ''),
+      commit: String(exportedModel.commit || ''),
+      built: String(exportedModel.built || ''),
+      syncedAt: new Date().toISOString()
+    };
+  }
   if(Object.keys(configUpdate).length){
     // merge, not a plain set() — config/main also holds siteName,
     // siteCode, departments, modelUrl, etc. and must not be clobbered.

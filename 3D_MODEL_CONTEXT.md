@@ -63,6 +63,14 @@ https://werdna64.github.io/maintenance/?new=1
 { "assetKey": "SHF.5.R505.BEDSIDE-LAMP-L", "floorLevel": 5, "floorName": "5th Floor", "room": "505", "kind": "room", "zone": null, "name": "Bedside lamp (left)", "type": "lamp", "parentKey": null }
 ```
 
+**The model carries a version** (28/11). `VERSION` at the model repo's root holds `{version, stage}` on
+MaintDB's scheme — 0.1.x pre-release, 0.2.x beta, 1.0.0+ release — but as its own number, since the two
+diverge constantly. The model's build adds the short commit and the build time itself, and stamps all four
+into the export as a `model` object. `sync-assets.js` records it as `config.modelBuild`, and Settings → Site
+shows "Assets last synced from model v0.1.0 …" under the 3D model link. A changed asset key therefore has a
+version behind it rather than only a file date — which matters, because the per-floor riser rename on 28/11
+moved the location segment of every riser key.
+
 **`parentKey` and `type: "component"` are now in use** (28/11). A child asset's key is its parent's key plus
 its own short code, it carries no geometry of its own, and it is shown on the parent rather than separately in
 the model. `sync-assets.js` already stores `parentKey`, and `assetKey` is the Firestore document id, so parents
