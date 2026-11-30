@@ -4,7 +4,7 @@
 // Beta (others using it), 1.0.0+ = Release. APP_STAGE is the human label
 // shown alongside the number — bump it (and version.json's "stage") when
 // you actually move to the next phase, not on every release.
-const APP_VERSION = '0.1.70';
+const APP_VERSION = '0.1.71';
 const APP_STAGE = 'Pre-release';
 
 const STATUSES = ["Open","In Progress","Awaiting Parts","Done"];
@@ -160,6 +160,23 @@ function fmtElapsed(ms){
 
 function uid(prefix){
   return prefix + Date.now() + Math.random().toString(36).slice(2,7);
+}
+
+// A wizard step often looks nearly identical to the one before it (another
+// floor, same layout) — easy to tap Next mid-walk and not be sure it
+// registered. A short buzz on every step change is a tactile "yes, that
+// worked" independent of what's on screen; a two-pulse one on finishing
+// says "done" more distinctly than a step change would. Vibration API
+// support varies a lot — solid on Android Chrome, completely absent on iOS
+// Safari (including installed to the home screen; Apple has never
+// implemented it, no workaround exists) — so this is feature-detected and
+// wrapped to be a silent no-op anywhere it isn't supported, never a thrown
+// error.
+function hapticTick(){
+  try{ if(navigator.vibrate) navigator.vibrate(15); }catch(e){}
+}
+function hapticDone(){
+  try{ if(navigator.vibrate) navigator.vibrate([15, 60, 15]); }catch(e){}
 }
 
 // A handful of room/space names legitimately repeat across floors (the
@@ -1226,6 +1243,7 @@ window.addEventListener('message', (event)=>{
 });
 
 function renderJobWizardStep(){
+  hapticTick();
   el('njProgress').textContent = `Step ${njStep + 1} of ${NJ_STEP_LABELS.length} — ${NJ_STEP_LABELS[njStep]}`;
   // Once you've moved past picking Area/Room, those fields are hidden —
   // this line keeps them (and the 3D-model item, if this came from a
@@ -1338,6 +1356,7 @@ async function handleSaveNewJob(){
 
   job.jobNumber = await DB.claimJobNumber(config.siteCode || 'JOB');
   await DB.putJob(job);
+  hapticDone();
   closeJobWizard();
   toast(`Saved — ${job.jobNumber}`);
 }
@@ -1692,6 +1711,7 @@ async function handleCancelWalk(){
 }
 
 function renderWalkStep(){
+  hapticTick();
   const area = walkAreas[walkIndex];
   const data = walkData[area];
   el('walkProgress').textContent = `Floor ${walkIndex + 1} of ${walkAreas.length}`;
@@ -1992,6 +2012,7 @@ async function finishWalk(){
   };
   await DB.putWalk(walk);
 
+  hapticDone();
   clearWalkDraft();
   closeWalkWizard();
   let msg;
