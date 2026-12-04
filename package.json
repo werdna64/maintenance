@@ -6,10 +6,12 @@
     "sync-assets:emulator": "FIRESTORE_EMULATOR_HOST=localhost:8080 node scripts/sync-assets.js",
     "sync-assets:live": "node scripts/sync-assets.js",
     "emulators": "firebase emulators:start --export-on-exit=./emulator-data --import=./emulator-data",
+    "firestore-usage": "node scripts/firestore-usage.js",
     "serve": "npx serve -l 5000 ."
   },
   "dependencies": {
-    "firebase-admin": "^12.0.0"
+    "firebase-admin": "^12.0.0",
+    "google-auth-library": "^9.15.1"
   },
   "devDependencies": {
     "firebase-tools": "^15.36.0"

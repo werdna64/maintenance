@@ -707,6 +707,22 @@ with a web UI at `http://127.0.0.1:4000`. Data is exported to
   when it's running against the emulator rather than the real project,
   so it's never ambiguous which one you're looking at.
 
+### Checking Firestore usage against the daily free tier
+
+Blaze still gives 50,000 reads / 20,000 writes / 20,000 deletes free
+per day — it only bills whatever goes over that, per day. To see
+today's running total against those limits (e.g. to measure what a
+sync actually cost by running this once before and once after):
+```
+npm run firestore-usage
+```
+This reads Cloud Monitoring, not Firestore itself, and needs a
+separate grant from the Firestore read/write access
+`serviceAccountKey.json` already has: in Google Cloud Console → IAM &
+Admin → IAM, grant that same service account (its email is the
+`client_email` field in the key file) the **Monitoring Viewer** role.
+Without it, the script fails with a 403.
+
 ### Job numbers
 
 Every job now gets a short reference number (e.g. `SHF-000123`) the
